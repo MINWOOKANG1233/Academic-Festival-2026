@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from yolo_pick import (Detection, YoloSidePick, compatible, pixel_to_mm,
-                       select_detection, stable_target, supervised_pick)
+                       select_detection, stable_target, supervised_pick, detect_photo)
 from side_pick import Step
 from object_pick import OBJECTS
 from camera_hover import CameraTarget
@@ -13,6 +13,27 @@ from grid_hover import grid_to_arm
 
 
 class YoloPickTests(unittest.TestCase):
+    def test_initial_yolo_does_not_require_dark_workplane(self):
+        from PIL import Image
+        from io import BytesIO
+        data = BytesIO()
+        Image.new('RGB', (320,240), 'white').save(data, format='JPEG')
+        model = Mock(names={0:'cube_block'})
+        result = Mock()
+        result.boxes.data.cpu.return_value.tolist.return_value = [[140,140,176,180,.92,0]]
+        model.predict.return_value = [result]
+        self.assertEqual(detect_photo(model, data.getvalue(), .6).label, 'cube_block')
+
+    def test_tin_upper_half_duplicate_uses_whole_object_center(self):
+        item = select_detection([[113,54,156,162,.84,0],
+                                 [114,55,154,112,.69,0]], {0:'candy_tin'}, .6)
+        self.assertEqual((item.cx, item.cy), (134.5,108))
+
+    def test_separate_tins_remain_multiple(self):
+        with self.assertRaises(ValueError):
+            select_detection([[113,54,156,162,.84,0],
+                              [180,55,220,162,.69,0]], {0:'candy_tin'}, .6)
+
     def test_no_lowering_when_approach_not_confirmed(self):
         cycle = Mock(profile=OBJECTS['cube'])
         with patch('yolo_pick.demo_approach'), patch('yolo_pick.demo_lower') as lower:

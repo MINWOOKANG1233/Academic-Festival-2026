@@ -54,7 +54,7 @@ def pixel_to_mm(cx, cy):
 
 
 def select_detection(rows, names, confidence):
-    """Reject extra boxes, unknown classes and clipped objects; never pick largest."""
+    """Collapse same-class contained duplicates, then reject separate objects."""
     candidates = [row for row in rows if float(row[4]) >= confidence]
     candidates = [
         row for row in candidates
@@ -64,6 +64,24 @@ def select_detection(rows, names, confidence):
             and 0 < (float(row[2])-float(row[0])) * (float(row[3])-float(row[1])) <= 400
         )
     ]
+    # A tall tin may be detected both as a whole and as its upper half.
+    # IoU suppression misses these: the small box is contained in the large one.
+    distinct = []
+    for row in candidates:
+        x1, y1, x2, y2 = map(float, row[:4])
+        area = (x2-x1)*(y2-y1)
+        duplicate = False
+        for other in candidates:
+            a, b, c, d = map(float, other[:4])
+            other_area = (c-a)*(d-b)
+            overlap = max(0, min(x2,c)-max(x1,a))*max(0, min(y2,d)-max(y1,b))
+            if (row[5] == other[5] and area > 0 and other_area >= area*1.3
+                    and overlap/area >= .95):
+                duplicate = True
+                break
+        if not duplicate:
+            distinct.append(row)
+    candidates = distinct
     if len(candidates) != 1:
         details = "; ".join(
             f"{names.get(int(row[5]), 'unknown')} {float(row[4]):.2f} "
@@ -92,9 +110,11 @@ def detect_photo(model, jpeg, confidence):
     with Image.open(BytesIO(jpeg)) as image:
         if image.size != (320, 240):
             raise ValueError("카메라는 320×240이어야 합니다.")
-        result = model.predict(image.convert("RGB"), imgsz=320, conf=confidence,
+        rgb = image.convert("RGB")
+        result = model.predict(rgb, imgsz=320, conf=confidence,
                                device="cpu", verbose=False)[0]
-    return select_detection(result.boxes.data.cpu().tolist(), model.names, confidence)
+    rows = result.boxes.data.cpu().tolist()
+    return select_detection(rows, model.names, confidence)
 
 
 def stable_target(camera, model, confidence, output=None, *, report=None, check_stop=None, on_photo=None):

@@ -3,12 +3,15 @@
 from dataclasses import replace
 from io import BytesIO
 from statistics import median
+from pathlib import Path
+import time
 
 from PIL import Image
 
 from level_kinematics import plan_tool_move
 from object_pick import OBJECTS
 from side_pick import Step
+from workplane_vision import black_workplane_region
 
 
 # Cube trial: 95 mm above the workplane at modeled Z 9.33 mm.
@@ -20,8 +23,9 @@ PIXELS_PER_MM = 2.1  # Initial correction estimate. Each move is verified with a
 def cube_view(jpeg, *, allow_bottom_crop=False):
     with Image.open(BytesIO(jpeg)) as frame:
         rgb = frame.convert("RGB")
+        workplane = black_workplane_region(rgb)
         pixels = [(x, y) for y in range(240) for x in range(320)
-                  if (lambda r, g, b: (
+                  if (workplane is None or (x,y) in workplane) and (lambda r, g, b: (
                       r-g > 32 and (b-g > 12 or r-b > 20 or allow_bottom_crop)
                       or allow_bottom_crop and r >= 170 and r-g >= 14 and r-b >= 7
                   ))(*rgb.getpixel((x, y)))]
@@ -38,13 +42,29 @@ def cube_view(jpeg, *, allow_bottom_crop=False):
             # Warm floor outside the work mat can pass the red threshold.
             # Ignore a shallow, wide strip clipped by the top image edge.
             xs, ys = zip(*part)
-            top_background = (min(ys) == 0 and max(xs)-min(xs) > 175
-                              and max(ys)-min(ys) < 40)
+            width, height = max(xs)-min(xs)+1, max(ys)-min(ys)+1
+            top_background = (min(ys) == 0 and width >= 100
+                              and width >= 3*height)
             if len(part) >= 600 and not top_background:
                 parts.append(part)
         parts.sort(key=len, reverse=True)
         if not parts or (len(parts) > 1 and len(parts[1]) > len(parts[0]) * .4):
-            raise ValueError("큐브 색 윤곽을 하나로 확정하지 못했어요.")
+            diagnostics = []
+            for part in parts[:4]:
+                xs, ys = zip(*part)
+                diagnostics.append(f"{len(part)} px box=({min(xs)},{min(ys)},{max(xs)},{max(ys)})")
+            reason = "600픽셀 이상 색 후보 없음" if not parts else "두 번째 색 후보가 첫 번째의 40% 초과"
+            evidence = ""
+            try:
+                folder = Path(__file__).resolve().parents[1] / "experiments" / "vision_failures"
+                folder.mkdir(parents=True, exist_ok=True)
+                filename = folder / f"cube-{time.time_ns()}.jpg"
+                filename.write_bytes(jpeg)
+                evidence = f" · 원본 저장 {filename}"
+            except OSError:
+                evidence = " · 원본 저장 실패"
+            raise ValueError(f"큐브 색 윤곽을 하나로 확정하지 못했어요. {reason} · "
+                             + "; ".join(diagnostics) + evidence)
         pixels = parts[0]
         left, right = min(x for x, _ in pixels), max(x for x, _ in pixels)
         if left <= 1 or right >= 318:

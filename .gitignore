@@ -179,3 +179,9 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Local camera evidence and per-device settings
+experiments/vision_failures/
+fixed_demo_settings.json
+outputs/
+runs/
+.env.*

@@ -13,6 +13,9 @@ HOME_OPEN_POSITION = 200
 # Base ID 6 is nominally 500 at straight ahead. Observed resets settle on
 # either side of that value depending on the direction of approach.
 HOME_SERVOS = (222, 497, 180, 127, 413, 500)
+# Servo 3 settled at 169 in a user-confirmed observation pose.
+HOME_RANGES = {i: (HOME_SERVOS[i-1]-10, HOME_SERVOS[i-1]+10) for i in range(2,7)}
+HOME_RANGES[3] = (169, 190)
 # Initial horizontal envelope at HOME.z. 260 mm was observed on the centerline.
 # The extra 5 mm permits a supervised boundary trial. This is not an IK model.
 HOVER_RADIUS_MM = 265
@@ -40,7 +43,7 @@ def reset_observation_pose(arm: LeArmSerial, *, check_stop=lambda: None) -> dict
     time.sleep(3)
     positions = arm.read_positions()
     for retry_wait in (0.7, 3, 0.7):
-        outside = [i for i in range(2, 7) if abs(positions[i] - HOME_SERVOS[i - 1]) > 10]
+        outside = [i for i in range(2, 7) if not HOME_RANGES[i][0] <= positions[i] <= HOME_RANGES[i][1]]
         if not outside:
             break
         if retry_wait == 3:
@@ -48,9 +51,9 @@ def reset_observation_pose(arm: LeArmSerial, *, check_stop=lambda: None) -> dict
             arm.write(packet(12))
         time.sleep(retry_wait)
         positions = arm.read_positions()
-    outside = [i for i in range(2, 7) if abs(positions[i] - HOME_SERVOS[i - 1]) > 10]
+    outside = [i for i in range(2, 7) if not HOME_RANGES[i][0] <= positions[i] <= HOME_RANGES[i][1]]
     if outside:
-        details = ", ".join(f"{i}번 목표 {HOME_SERVOS[i - 1]} ±10 / 실제 {positions[i]}" for i in outside)
+        details = ", ".join(f"{i}번 목표 {HOME_SERVOS[i - 1]} · 허용 {HOME_RANGES[i][0]}~{HOME_RANGES[i][1]} / 실제 {positions[i]}" for i in outside)
         raise OSError(f"초기화 재시도 후에도 관절이 범위를 벗어났어요 · {details}")
     check_stop()
     arm.write(gripper(HOME_OPEN_POSITION, duration_ms=1200))

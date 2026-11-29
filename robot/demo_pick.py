@@ -10,6 +10,7 @@ from auto_cube_pick import WORKPLANE_Z_MM, align_cube, cube_view
 from level_kinematics import plan_tool_move
 from object_pick import OBJECTS
 from side_pick import AlignmentPathError, Step
+from workplane_vision import black_workplane_region
 
 
 GRASP_PRESETS = {
@@ -68,7 +69,9 @@ def photo_position(profile, jpeg, *, high=False, bright_tube=False):
     with Image.open(BytesIO(jpeg)) as image:
         if image.size != (320, 240):
             raise ValueError("보정 사진의 크기가 320 × 240이 아니에요.")
-        pixels = image.convert("RGB").load()
+        rgb = image.convert("RGB")
+        workplane = black_workplane_region(rgb)
+        pixels = rgb.load()
         mask = set()
         bottom = 195 if profile is OBJECTS["tube"] else 216
         if high or bright_tube:
@@ -76,6 +79,8 @@ def photo_position(profile, jpeg, *, high=False, bright_tube=False):
         left_limit, right_limit = (5, 315) if not eclipse and (high or bright_tube) else (55, 265)
         for y in range(40, bottom):
             for x in range(left_limit, right_limit):
+                if (x, y) not in workplane:
+                    continue
                 red, green, blue = pixels[x, y]
                 if eclipse:
                     matches = (blue-green > 16 and blue-red >= -4 and red-green >= 10
@@ -100,13 +105,15 @@ def photo_position(profile, jpeg, *, high=False, bright_tube=False):
         components = [part for part in components if
                       component_bounds(part)[0] > left_limit and component_bounds(part)[1] < right_limit-1
                       and 25 <= component_bounds(part)[1]-component_bounds(part)[0] <= 175
-                      and component_bounds(part)[2] > 40]
+                      and component_bounds(part)[2] > 40
+                      and component_bounds(part)[1]-component_bounds(part)[0]+1
+                      < 3*(component_bounds(part)[3]-component_bounds(part)[2]+1)]
     components.sort(key=len, reverse=True)
     if eclipse:
         join_eclipse_fragments(components)
     minimum_area = 650 if eclipse or bright_tube else 1600
     ambiguous = len(components) > 1 and (
-        len(components[1]) * 2 >= len(components[0]) if bright_tube
+        len(components[1]) * 2 >= len(components[0]) if bright_tube or (high and not eclipse)
         else not eclipse or len(components[1]) * 3 >= len(components[0])
     )
     if not components or ambiguous or not minimum_area <= len(components[0]) <= 15500:

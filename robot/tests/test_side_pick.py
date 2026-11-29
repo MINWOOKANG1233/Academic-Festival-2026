@@ -88,7 +88,7 @@ class SidePickTests(unittest.TestCase):
     def test_eclipse_joins_vertically_split_outline(self):
         from PIL import ImageDraw
 
-        frame = Image.new("RGB", (320, 240), "white")
+        frame = Image.new("RGB", (320, 240), "black")
         draw = ImageDraw.Draw(frame)
         draw.rectangle((137, 110, 185, 149), fill=(145, 90, 200))
         draw.rectangle((137, 160, 185, 177), fill=(145, 90, 200))
@@ -108,7 +108,7 @@ class SidePickTests(unittest.TestCase):
     def test_eclipse_accepts_visible_top_under_previous_area_threshold(self):
         from PIL import ImageDraw
 
-        frame = Image.new("RGB", (320, 240), "white")
+        frame = Image.new("RGB", (320, 240), "black")
         ImageDraw.Draw(frame).rectangle((145, 130, 177, 159), fill=(145, 90, 200))
         with BytesIO() as output:
             frame.save(output, "JPEG")
@@ -226,7 +226,7 @@ class SidePickTests(unittest.TestCase):
     def test_demo_photo_rejects_two_objects(self):
         from PIL import ImageDraw
 
-        frame = Image.new("RGB", (320, 240), "white")
+        frame = Image.new("RGB", (320, 240), "black")
         draw = ImageDraw.Draw(frame)
         draw.rectangle((80, 90, 118, 185), fill=(145, 90, 200))
         draw.rectangle((171, 92, 215, 183), fill=(145, 90, 200))
@@ -238,7 +238,7 @@ class SidePickTests(unittest.TestCase):
     def test_eclipse_photo_accepts_dominant_outline_with_small_reflection(self):
         from PIL import ImageDraw
 
-        frame = Image.new("RGB", (320, 240), "white")
+        frame = Image.new("RGB", (320, 240), "black")
         draw = ImageDraw.Draw(frame)
         draw.rectangle((140, 115, 182, 191), fill=(145, 90, 200))
         draw.rectangle((204, 150, 231, 181), fill=(145, 90, 200))
